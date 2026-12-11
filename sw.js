@@ -6,8 +6,7 @@
 // and the app shows its own offline message when they fail.
 
 // Bump this when the list of cached files changes. Old caches are deleted on activate.
-const SHELL_CACHE = 'ss-shell-v2';
-const FONT_CACHE = 'ss-fonts-v1';
+const SHELL_CACHE = 'ss-shell-v3';
 
 const SHELL_FILES = [
   './',
@@ -23,6 +22,13 @@ const SHELL_FILES = [
   'randy-happy.webp',
   'randy-sad.webp',
   'randy-thinking.webp',
+  // Bundled fonts (DM Sans, DM Mono)
+  'fonts/dm-mono-latin-400-italic.woff2',
+  'fonts/dm-mono-latin-400-normal.woff2',
+  'fonts/dm-sans-latin-400-normal.woff2',
+  'fonts/dm-sans-latin-500-normal.woff2',
+  'fonts/dm-sans-latin-600-normal.woff2',
+  'fonts/dm-sans-latin-700-normal.woff2',
   // Icons and badges (listed by hand: the test fails if a file in these folders is missing from here)
   'icons/daily.svg',
   'icons/diff-easy.svg',
@@ -92,30 +98,17 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    const keep = [SHELL_CACHE, FONT_CACHE];
+    const keep = [SHELL_CACHE];
     const names = await caches.keys();
     await Promise.all(names.filter(n => n.startsWith('ss-') && !keep.includes(n)).map(n => caches.delete(n)));
     await self.clients.claim();
   })());
 });
 
-const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
-
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-
-  // Fonts: show the cached copy straight away, refresh it in the background.
-  if (FONT_HOSTS.includes(url.hostname)) {
-    event.respondWith((async () => {
-      const cache = await caches.open(FONT_CACHE);
-      const hit = await cache.match(req);
-      const refresh = fetch(req).then(res => { if (res && (res.ok || res.type === 'opaque')) cache.put(req, res.clone()); return res; }).catch(() => null);
-      return hit || (await refresh) || Response.error();
-    })());
-    return;
-  }
 
   // Only same-origin requests below. Supabase and everything else go straight to the network.
   if (url.origin !== self.location.origin) return;
@@ -139,7 +132,7 @@ self.addEventListener('fetch', (event) => {
 
   // Static files (images, manifest): cached copy first, refreshed quietly in the background so
   // a changed image shows up next time. The bundled library has its version in its name, so it never needs refreshing.
-  const cacheable = /\.(png|webp|svg|ico|js|json|webmanifest|css)$/.test(url.pathname);
+  const cacheable = /\.(png|webp|svg|ico|js|json|webmanifest|css|woff2)$/.test(url.pathname);
   event.respondWith((async () => {
     const cache = await caches.open(SHELL_CACHE);
     const hit = await cache.match(req);

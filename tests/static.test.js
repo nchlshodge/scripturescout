@@ -96,7 +96,7 @@ test('every icon file the page references exists', () => {
 
 test('privacy policy mentions the things the app actually does', () => {
   const p = fs.readFileSync(path.join(ROOT, 'privacy.html'), 'utf8');
-  for (const word of ['birth month', 'Supabase', 'Firebase', 'Google Fonts', 'report', 'Delete Account']) {
+  for (const word of ['birth month', 'Supabase', 'Firebase', 'Apple', 'report', 'Delete Account']) {
     assert.match(p, new RegExp(word, 'i'), `privacy policy should mention "${word}"`);
   }
 });

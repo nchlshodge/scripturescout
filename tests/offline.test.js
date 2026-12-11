@@ -54,8 +54,8 @@ test('every file the service worker caches actually exists, and is copied into t
 
 test('every icon, story icon and badge on disk is cached for offline use', () => {
   const listed = new Set([...SW.matchAll(/^\s+'([^']+)',$/gm)].map(m => m[1]));
-  for (const dir of ['icons', 'story-icons', 'badges']) {
-    for (const f of fs.readdirSync(path.join(ROOT, dir)).filter(f => !f.startsWith('.'))) {
+  for (const dir of ['icons', 'story-icons', 'badges', 'fonts']) {
+    for (const f of fs.readdirSync(path.join(ROOT, dir)).filter(f => !f.startsWith('.') && !f.endsWith('.txt'))) {
       assert.ok(listed.has(`${dir}/${f}`), `${dir}/${f} is not in the service worker's list`);
     }
   }
@@ -65,7 +65,7 @@ test('installing caches the app shell, and one missing file does not block the i
   const files = ALL_FILES(); delete files['randy-sad.webp']; delete files['randy-happy.webp'];
   const w = makeWorker({ files });
   await w.fire('install', {});
-  const cached = [...w.stores['ss-shell-v2'].keys()];
+  const cached = [...w.stores['ss-shell-v3'].keys()];
   assert.ok(cached.includes('index.html') && cached.includes('vendor/supabase-js-2.119.0.js'));
 });
 
@@ -78,7 +78,7 @@ test('offline, opening the app serves the saved page; online, the fresh page is 
   w.setOnline(true);
   const fresh = await w.fire('fetch', { request: req('https://scripturescout.test/index.html', { mode: 'navigate' }) });
   assert.equal(fresh.body, 'net:index.html');
-  assert.equal(w.stores['ss-shell-v2'].get('index.html').body, 'net:index.html');
+  assert.equal(w.stores['ss-shell-v3'].get('index.html').body, 'net:index.html');
 });
 
 test('with nothing saved yet, going offline fails normally instead of serving junk', async () => {
@@ -111,15 +111,11 @@ test('a cached image is shown straight away and refreshed quietly in the backgro
   assert.deepEqual(w.networkCalls, ['randy-happy.webp']);
 });
 
-test('fonts are served from the cache when offline once they have been loaded', async () => {
-  const w = makeWorker({ files: ALL_FILES() });
-  const font = req('https://fonts.gstatic.com/s/dmsans.woff2');
-  const first = await w.fire('fetch', { request: font });
-  await wait();
-  w.setOnline(false);
-  const again = await w.fire('fetch', { request: font });
-  assert.ok(!again.error);
-  assert.equal(again.body, first.body);
+test('the page loads fonts from our own files, never from Google', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /fonts\.(googleapis|gstatic)\.com/);
+  assert.doesNotMatch(SW, /fonts\.(googleapis|gstatic)\.com/);
+  for (const m of html.matchAll(/url\('(fonts\/[^']+)'\)/g)) assert.ok(fs.existsSync(path.join(ROOT, m[1])), m[1] + ' is missing');
 });
 
 test('activating removes old Scripture Scout caches but not other sites\' caches', async () => {
@@ -128,7 +124,7 @@ test('activating removes old Scripture Scout caches but not other sites\' caches
   await w.fire('install', {});
   await w.fire('activate', {});
   assert.ok(!('ss-shell-v0' in w.stores));
-  assert.ok('ss-shell-v2' in w.stores && 'other-cache' in w.stores);
+  assert.ok('ss-shell-v3' in w.stores && 'other-cache' in w.stores);
 });
 
 // ── The app itself ────────────────────────────────────────────────────────────
